@@ -3,7 +3,8 @@
 Implementation was authorized on September 29, 2026, after acceptance of the compact UI direction. On October 14, 2026, the user selected MuPDF via `mupdf-rs` and accepted AGPL-compatible source distribution. This authorizes that engine migration, not weaker fidelity/performance requirements.
 
 The November 13, 2026 reader menu and Markdown/PDF conversion request is tracked
-in [work package 33](33-document-export.md).
+in [work package 33](33-document-export.md). The December 16, 2026 dependency
+upgrade to GPUI Kit 1.0.0 is tracked in [work package 34](34-gpui-kit-1.0-upgrade.md).
 
 ## Delivery order
 

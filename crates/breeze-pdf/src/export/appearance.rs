@@ -8,7 +8,12 @@ use lopdf::{
 };
 
 pub(super) fn array(values: impl IntoIterator<Item = f32>) -> Object {
-    Object::Array(values.into_iter().map(Object::Real).collect())
+    Object::Array(
+        values
+            .into_iter()
+            .map(|value| Object::Real(f64::from(value)))
+            .collect(),
+    )
 }
 pub(super) fn bounds(a: &Annotation) -> Result<Rect> {
     let first = a.points[0];
@@ -64,7 +69,11 @@ impl Drawing {
     fn op(&mut self, name: &str, values: &[f32]) {
         self.0.push(Operation::new(
             name,
-            values.iter().copied().map(Object::Real).collect(),
+            values
+                .iter()
+                .copied()
+                .map(|value| Object::Real(f64::from(value)))
+                .collect(),
         ));
     }
     fn path(&mut self, points: &[Point], closed: bool) {

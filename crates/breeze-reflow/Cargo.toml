@@ -12,17 +12,17 @@ breeze-core.workspace = true
 futures.workspace = true
 markdown = { version = "=1.0.0", default-features = false }
 ropey = { version = "=2.0.0-beta.1", default-features = false, features = ["metric_utf16", "metric_lines_lf_cr"] }
-unicode-segmentation = "=1.13.3"
-rbook = { version = "=0.7.12", default-features = false }
+unicode-segmentation = "=1.14.0"
+rbook = { version = "=0.7.13", default-features = false }
 quick-xml = "=0.42.0"
 percent-encoding = "=2.3.2"
-url = "=2.5.8"
-docx-rs = { version = "=0.4.21", default-features = false }
+url = "=2.5.9"
+docx-rs = { version = "=0.4.22", default-features = false }
 image = { workspace = true, features = ["jpeg", "webp"] }
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 mupdf = { workspace = true, features = ["html", "epub"] }
 sha2.workspace = true
-zip = { version = "=9.2.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 tempfile.workspace = true

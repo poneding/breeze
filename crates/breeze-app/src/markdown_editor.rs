@@ -782,7 +782,7 @@ impl Render for MarkdownEditor {
                                 canvas(
                                     |_, _, _| (),
                                     move |bounds, _, window, _| {
-                                        window.paint_layer(bounds, |window| {
+                                        window.paint_layer(|window| {
                                             window.paint_quad(fill(bounds, scrollbar_cover_color));
                                         });
                                     },

@@ -63,6 +63,13 @@ pub(super) fn app(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Breeze>) 
             .config(WindowAppearance::Light, cx)
             .unwrap();
         style::apply(&config, cx);
+    });
+    // Opening a window is asynchronous and Kit wraps the root view in `Root`,
+    // which dialogs, sheets and popups require. Drive the opener's task to
+    // completion so the fixture is usable from the first assertion.
+    let opened = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot = opened.clone();
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -73,8 +80,8 @@ pub(super) fn app(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Breeze>) 
             },
             cx,
             |window, cx| {
-                let view = cx.new(|cx| Breeze::new(PdfWorker::new().unwrap(), window, cx));
-                view.update(cx, |view, cx| {
+                let view = cx.new(|cx| {
+                    let mut view = Breeze::new(PdfWorker::new().unwrap(), window, cx);
                     view.books.push(Book {
                         reflow: ReflowState::default(),
                         source: Source::Sample,
@@ -91,13 +98,30 @@ pub(super) fn app(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Breeze>) 
                     view.screen = Screen::Reader;
                     view.books[0].opened = true;
                     view.books[0].state.navigation.set_total(8);
-                    window.focus(&view.focus, cx);
+                    view
                 });
+                view.update(cx, |view, cx| window.focus(&view.focus, cx));
                 view
             },
         )
-        .unwrap()
+    });
+    cx.spawn(async move |_| {
+        *slot.borrow_mut() = Some(opening.await);
     })
+    .detach();
+    cx.run_until_parked();
+    let opened = opened.borrow_mut().take();
+    let (handle, view) = opened
+        .expect("the fixture window opening task reports a result")
+        .expect("the fixture window opens");
+    // Kit's root view paints its content on the frame after the window's
+    // appearance is applied, so settle one frame before a test looks at what
+    // was painted — the same order a real window follows.
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("the fixture window renders its first frame");
+    (handle, view)
 }
 #[gpui_kit::test]
 fn commands_and_input_keys_work(cx: &mut TestAppContext) {
@@ -5683,7 +5707,10 @@ fn markup_a_cross_page_drag_creates_clamps_to_its_page(cx: &mut TestAppContext) 
 /// Every icon-only tab in `bar` is a square whose neighbours keep the bar's own
 /// gap, rather than the glyph-width boxes the Kit's icon sizing collapses to.
 fn assert_icon_tabs(window: &mut Window, bar: &'static str, expected: usize) {
-    let square = gpui_kit::size(px(style::ICON_TAB_SIZE), px(24.));
+    // The Kit sizes a small icon button, and a small tab's height, from 1.5 rem;
+    // the tab's stated width has to use the same metric to stay square.
+    let side = window.rem_size() * style::ICON_TAB_REMS;
+    let square = gpui_kit::size(side, side);
     let mut previous: Option<gpui_kit::Bounds<gpui_kit::Pixels>> = None;
     for ix in 0..expected {
         let tab = window.within(bar).find(ix).bounds();

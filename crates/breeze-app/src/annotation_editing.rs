@@ -1065,19 +1065,16 @@ fn selection_frame(x: f32, y: f32, width: f32, height: f32, scale: f32) -> [f32;
     [snap(x), snap(y), snap(x + width), snap(y + height)]
 }
 
-fn selection_rect_path(
-    rect: [f32; 4],
-    width: f32,
-    scale: f32,
-) -> Option<gpui_kit::Path<gpui_kit::Pixels>> {
+fn selection_rect_path(rect: [f32; 4], width: f32) -> Option<gpui_kit::Path> {
     let [left, top, right, bottom] = rect;
-    let mut path = PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(
-        StrokeOptions::default()
-            .with_line_width(width)
-            .with_line_cap(LineCap::Round)
-            .with_line_join(LineJoin::Round)
-            .with_tolerance(0.1 / scale.max(1.)),
-    ));
+    // Edges are already snapped to device pixel centers, so the pen only has to
+    // describe its shape: GPUI flattens and tessellates at its own tolerance.
+    let mut path = PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    }));
     path.move_to(point(px(left), px(top)));
     path.line_to(point(px(right), px(top)));
     path.line_to(point(px(right), px(bottom)));
@@ -1086,11 +1083,9 @@ fn selection_rect_path(
     path.build().ok()
 }
 
-fn selection_fill_path(rect: [f32; 4], scale: f32) -> Option<gpui_kit::Path<gpui_kit::Pixels>> {
+fn selection_fill_path(rect: [f32; 4]) -> Option<gpui_kit::Path> {
     let [left, top, right, bottom] = rect;
-    let mut path = PathBuilder::fill().with_style(PathStyle::Fill(
-        gpui_kit::FillOptions::default().with_tolerance(0.1 / scale.max(1.)),
-    ));
+    let mut path = PathBuilder::fill();
     path.move_to(point(px(left), px(top)));
     path.line_to(point(px(right), px(top)));
     path.line_to(point(px(right), px(bottom)));
@@ -1113,22 +1108,22 @@ fn paint_selection(
     let y = f32::from(origin_y);
     let frame = selection_frame(x, y, width, height, scale);
     for (line_width, color) in SELECTION_STROKES {
-        if let Some(path) = selection_rect_path(frame, line_width, scale) {
+        if let Some(path) = selection_rect_path(frame, line_width) {
             window.paint_path(path, rgba(color));
         }
     }
     for &(fraction_x, fraction_y) in handles.unwrap_or_default() {
         let square = handle_square(x + width * fraction_x, y + height * fraction_y, 4.5, scale);
-        if let Some(path) = selection_rect_path(square, 5.5, scale) {
+        if let Some(path) = selection_rect_path(square, 5.5) {
             window.paint_path(path, rgba(0x8fb6ff33));
         }
         // The fill is a path, not a quad: the renderer snaps quads to whole
         // device pixels, which would leave every handle half a pixel off the
         // frame centerline.
-        if let Some(path) = selection_fill_path(square, scale) {
+        if let Some(path) = selection_fill_path(square) {
             window.paint_path(path, rgb(0xffffff));
         }
-        if let Some(path) = selection_rect_path(square, 1.5, scale) {
+        if let Some(path) = selection_rect_path(square, 1.5) {
             window.paint_path(path, rgba(0x5f92e8e0));
         }
     }

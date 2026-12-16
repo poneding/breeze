@@ -33,6 +33,7 @@ mod home;
 mod instance;
 mod markdown_editor;
 mod markdown_style;
+mod math_render;
 mod open_events;
 mod raster;
 mod reader;
@@ -1305,7 +1306,7 @@ fn run() -> Result<()> {
             }
         })
         .detach();
-        let result = gpui_kit::open_window(app_window_options(cx), cx, move |window, cx| {
+        let opening = gpui_kit::open_window(app_window_options(cx), cx, move |window, cx| {
             let view = cx.new(|cx| Breeze::new(worker, window, cx));
             // Attach before draining so an event that arrives during
             // startup is delivered to this window instead of waiting.
@@ -1336,11 +1337,16 @@ fn run() -> Result<()> {
             .detach();
             view
         });
-        if let Err(error) = result {
-            report_startup_failure(&tf!("Cannot start Breeze: {}", format!("{:#}", error)));
-            cx.quit();
-        }
-        cx.activate(true);
+        // Opening a window completes asynchronously, so a failure surfaces in a
+        // task instead of at the call site.
+        cx.spawn(async move |cx| match opening.await {
+            Ok(_) => cx.update(|cx| cx.activate(true)),
+            Err(error) => {
+                report_startup_failure(&tf!("Cannot start Breeze: {}", format!("{:#}", error)));
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
     });
     drop(instance);
     Ok(())

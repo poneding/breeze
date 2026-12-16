@@ -13,10 +13,10 @@ breeze-storage.workspace = true
 anyhow.workspace = true
 mupdf.workspace = true
 futures.workspace = true
-docx-rs = { version = "=0.4.21", default-features = false }
+docx-rs = { version = "=0.4.22", default-features = false }
 image.workspace = true
 [lints]
 workspace = true
 
 [dev-dependencies]
-zip = { version = "=9.2.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

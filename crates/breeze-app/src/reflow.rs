@@ -290,6 +290,9 @@ pub(super) struct ReflowView {
     task: Option<Task<()>>,
     request: Option<epub::Request>,
     viewport: (f32, f32, f32),
+    /// Whether `viewport` came from a laid-out reading surface. Until it does,
+    /// an EPUB layout would paginate at the placeholder size and be discarded.
+    viewport_measured: bool,
     /// Render generation, so a stale worker result can be discarded.
     pub epoch: u64,
     queued: bool,
@@ -335,6 +338,7 @@ impl Default for ReflowView {
             task: None,
             request: None,
             viewport: (600., 800., 1.),
+            viewport_measured: false,
             epoch: 0,
             queued: false,
             hits: Vec::new(),
@@ -812,7 +816,7 @@ impl Breeze {
             .math_cache
             .entry(key)
             .or_insert_with(|| {
-                ratex_gpui::render::render_latex(tex, body, scale, theme.foreground)
+                math_render::render_latex(tex, body, scale, theme.foreground)
                     .map(|formula| (formula.image, formula.width, formula.height))
             })
             .clone();
@@ -855,7 +859,7 @@ impl Breeze {
             .inline_math_cache
             .entry(key)
             .or_insert_with(|| {
-                ratex_gpui::render::render_latex(tex, f32::from(size), 2.0, color)
+                math_render::render_latex(tex, f32::from(size), 2.0, color)
                     .map(|formula| formula.image)
             })
             .clone()?;
@@ -1327,6 +1331,12 @@ impl Breeze {
             return;
         };
         if self.books[self.active].format() != Some(DocumentFormat::Epub) {
+            return;
+        }
+        // Laying out before the reading surface has a size paginates at the
+        // placeholder viewport; MuPDF pays a full document layout for it and the
+        // result is discarded as soon as the real size arrives.
+        if !self.reflow.viewport_measured {
             return;
         }
         let (width, height, scale) = self.reflow.viewport;
@@ -2746,8 +2756,12 @@ impl Breeze {
                         f32::from(bounds.size.height).max(200.).round(),
                         scale,
                     );
-                    if this.reflow.viewport != viewport {
+                    // The first measurement is the one the document should be
+                    // paginated for, whether or not it differs from the
+                    // placeholder viewport the reader started with.
+                    if this.reflow.viewport != viewport || !this.reflow.viewport_measured {
                         this.reflow.viewport = viewport;
+                        this.reflow.viewport_measured = true;
                         if epub && !this.reflow.queued {
                             this.reflow.queued = true;
                             let epoch = this.reflow.epoch;
@@ -3054,7 +3068,6 @@ impl Breeze {
                                                                 // into an overlay layer, so the
                                                                 // cover must use that layer too.
                                                                 window.paint_layer(
-                                                                    bounds,
                                                                     |window| {
                                                                         window.paint_quad(fill(
                                                                             bounds,
@@ -3514,7 +3527,7 @@ mod tests {
         rendered_source_block, scale_svg_numeric_attribute, strip_mermaid_background,
         svg_attribute, svg_length_attribute, svg_root_bounds,
     };
-    use crate::{Mode, Source, texture};
+    use crate::{Mode, Source, math_render, texture};
     use breeze_reflow::epub::{TextGlyph, TextLayer, TextLine};
     use gpui_kit::AppContext;
     use gpui_kit::TestAppContext;
@@ -3651,7 +3664,7 @@ mod tests {
     #[test]
     fn block_formulas_typeset() {
         let rendered =
-            ratex_gpui::render::render_latex("E = mc^2", 18., 2., gpui_kit::hsla(0., 0., 0., 1.))
+            math_render::render_latex("E = mc^2", 18., 2., gpui_kit::hsla(0., 0., 0., 1.))
                 .expect("a simple formula typesets");
         assert!(rendered.width > 0. && rendered.height > 0.);
     }

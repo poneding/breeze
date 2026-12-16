@@ -1,15 +1,16 @@
 # GPUI Kit theme collection
 
 `gpui-kit/` contains unchanged theme JSON files from the official
-[GPUI Kit theme gallery](https://github.com/longbridge/gpui-kit/tree/1676826d9d49b90f4d7b6808b69924f58796f6f1/themes),
-pinned to commit `1676826d9d49b90f4d7b6808b69924f58796f6f1`. This is the source
-commit recorded by the published `gpui-component 0.8.0` dependency in
+[GPUI Kit theme gallery](https://github.com/longbridge/gpui-kit/tree/9c586e3a6ee147841a75aed97a33dcc8f47a870f/themes),
+pinned to commit `9c586e3a6ee147841a75aed97a33dcc8f47a870f`. This is the source
+commit recorded by the published `gpui-component 1.0.0` dependency in
 `.cargo_vcs_info.json`.
 
-On November 23, 2026, every theme blob was also checked against the published
-GPUI Component 0.10.0 source commit
-`f697c3133d55c64fa8a5b67926147fb3dadd276d`. Its complete 21-file gallery is
-unchanged from the bundled collection.
+On December 16, 2026, every theme blob was checked against that GPUI Component
+1.0.0 source commit. Four files changed upstream since 0.10.0 — `aurora`,
+`flexoki`, `kibble` and `macos-classic` — and were replaced with the upstream
+bytes. The other seventeen files are unchanged from the 0.8.0 commit recorded
+above. Theme names, modes and counts did not change.
 
 The 21 files define 36 named themes (11 light, 25 dark). Kit itself supplies
 Default Light and Default Dark, giving 38 themes. Breeze adds Follow System as

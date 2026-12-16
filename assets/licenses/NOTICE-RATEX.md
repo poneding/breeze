@@ -1,8 +1,10 @@
 # RaTeX
 
-Breeze typesets display formulas with RaTeX (`ratex-gpui`, `ratex-layout`,
-`ratex-parser`, `ratex-render`, and their sibling crates), resolved in
-`Cargo.lock` at 0.1.15 / `ratex-gpui` 0.4.1.
+Breeze typesets display formulas with RaTeX (`ratex-layout`, `ratex-parser`,
+`ratex-render`, and their sibling crates), resolved in `Cargo.lock` at 0.1.16.
+Breeze calls the layout and raster crates directly and turns their output into
+its own texture; the `ratex-gpui` helper crate is not used because it renders
+against the retired `gpui-pre` snapshots.
 
 Copyright (c) 2026 Will Lehnertz and the RaTeX contributors.
 

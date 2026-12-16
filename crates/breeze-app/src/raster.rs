@@ -813,7 +813,11 @@ mod atlas_tests {
             view.update(cx, |view, cx| view.raster.clear(cx));
         })
         .unwrap();
-        cx.update_window(handle, |_, window, _| {
+        cx.update_window(handle, |_, window, cx| {
+            // GPUI reaps a dropped image from the atlas while drawing the next
+            // frame, and only once that image is no longer part of the last
+            // painted frame, so the assertion has to follow a frame.
+            window.render_frame(cx);
             assert!(
                 !window.has_image_atlas_entry(uploaded.as_ref().unwrap()),
                 "CPU eviction must also release the GPU atlas entry"
@@ -1079,7 +1083,7 @@ mod continuity_tests {
         });
     }
     #[gpui_kit::test]
-    async fn prefetch_completes_without_another_frame_or_scroll(cx: &mut TestAppContext) {
+    fn prefetch_completes_without_another_frame_or_scroll(cx: &mut TestAppContext) {
         let page = metadata();
         let (handle, view) = crate::ui_tests::app(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -1090,7 +1094,13 @@ mod continuity_tests {
             window.render_frame(cx);
         })
         .unwrap();
-        cx.condition(&view, |view, _| {
+        // The prefetch tiles come from a real MuPDF worker, so this waits for
+        // the work instead of asserting after a fixed number of frames.
+        // `TestAppContext::condition` gives up after three seconds, which a cold
+        // pass over six visible and twelve lookahead tiles can exceed when the
+        // machine is busy, so the budget here is generous and the failure still
+        // reports the state it never reached.
+        let settle = |view: &Breeze| {
             !view.raster.wanted.is_empty()
                 && view.raster.visible_ready()
                 && !view.raster.prefetch.is_empty()
@@ -1100,8 +1110,18 @@ mod continuity_tests {
                     .iter()
                     .all(|key| view.raster.contains(*key))
                 && view.reading.page(1).is_some()
-        })
-        .await;
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !view.read_with(cx, |view, _| settle(view)) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "prefetch never completed: visible_ready={} prefetch={:?}",
+                view.read_with(cx, |view, _| view.raster.visible_ready()),
+                view.read_with(cx, |view, _| view.raster.prefetch.clone())
+            );
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         view.update(cx, |view, _| {
             assert_eq!(view.books[0].state.navigation.page(), 0);
             assert!(view.raster.next_key(false).is_none());

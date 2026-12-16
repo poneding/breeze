@@ -1,3 +1,49 @@
+# December 16 GPUI Kit 1.0 upgrade
+
+The workspace moves from GPUI Kit 0.10.0 to 1.0.0 — the release that stabilizes
+the Kit's own API and makes the official standalone GPUI 0.3.0 the default
+backend instead of the `gpui-pre` snapshots — plus `lopdf` 0.48.0, `docx-rs`
+0.4.22, `rbook` 0.7.13, `ureq` 3.6.0, `zip` 9.9.0, `unicode-segmentation`
+1.14.0, `base64` 0.23.1 and `url` 2.5.9. `lyon_path` and `resvg` stay on the
+releases GPUI 0.3.0 links; `mupdf` 0.8.0 has no newer release. The phase and its
+migration items are recorded in [work package 34](34-gpui-kit-1.0-upgrade.md).
+
+The visible API changes are the non-generic opaque `Path`, asynchronous window
+opening, `paint_layer` without bounds, and `lopdf`'s `f64` reals. Annotation
+strokes now build one path per stroke, which also removes the workaround for the
+retired 16-bit mesh index limit. RaTeX no longer drives a second GPUI runtime:
+`math_render` calls `ratex-parser`/`ratex-layout`/`ratex-render` directly, so
+`ratex-gpui` (which targets `gpui-pre`) is gone from the dependency tree.
+
+Two user-visible adjustments: an icon-only tab states its width in rems so it
+stays square with Kit 1.0's rem-based 22.5 px small icon buttons, and an EPUB no
+longer pays for a full chapter pagination at a placeholder viewport before the
+reading surface is measured (measured waste: 65 s for a 40-paragraph chapter).
+
+The bundled theme gallery is refreshed to `gpui-component 1.0.0`'s source commit
+`9c586e3a6ee147841a75aed97a33dcc8f47a870f`: `aurora`, `flexoki`, `kibble` and
+`macos-classic` changed upstream and are byte-identical again; the other
+seventeen files are unchanged. Still 21 files and 36 named themes (11 light, 25
+dark), so persisted theme names need no migration.
+
+Windows verification, with `TEMP`/`TMP` under `target/`: formatting,
+`cargo check --workspace --all-targets --locked` and workspace Clippy with
+warnings denied pass. `cargo test --workspace --locked --no-fail-fast --
+--test-threads=1` reports 296 application tests passed, one failed and three
+ignored in 700 s, with every other suite passing (20 + 40 + 1 + 1 + 8 + 5 + 25
+tests, seven ignored). The failure is the previously recorded
+`ui_tests::epub_wheel_turns_pages_without_a_render_per_event`, which still
+produces no frame within its unchanged 90-second wait. The measured cause is
+MuPDF's EPUB HTML pagination, at roughly 1.6 s per paragraph on this machine
+against milliseconds for a PDF page; it is independent of this upgrade and is
+reported with measurements and options in work package 34.
+
+The built binary starts with an isolated `BREEZE_DATA_DIR` under `target/smoke/`,
+opens a responding window and writes no startup error. Native visual inspection
+of the upgraded components was not performed; the theme gallery, annotation
+overlay and formula rendering still need a native pass. macOS and Linux runtime
+behavior remains unverified.
+
 # November 25 Cross-platform release verification fixes
 
 The original `v0.3.0` release's macOS and Ubuntu Verify jobs failed on the same

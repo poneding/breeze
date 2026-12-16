@@ -1015,15 +1015,21 @@ impl Breeze {
             .into_any_element()
     }
 }
-fn annotation_stroke(width: f32, device_scale: f32) -> PathBuilder {
-    PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(
-        StrokeOptions::default()
-            .with_line_width(width)
-            .with_line_cap(LineCap::Round)
-            .with_line_join(LineJoin::Round)
-            // Tessellate after the page-to-window transform, at device-pixel precision.
-            .with_tolerance(0.1 / device_scale.max(1.)),
-    ))
+fn annotation_stroke(width: f32) -> PathBuilder {
+    // GPUI tessellates strokes after the page-to-window transform with its own
+    // device-pixel tolerance, so the pen only has to describe its shape.
+    PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(pen_options(width)))
+}
+
+/// The pen a stroke annotation paints with: round caps and joins, no miter
+/// spikes at sharp turns.
+fn pen_options(width: f32) -> StrokeOptions {
+    StrokeOptions {
+        line_width: width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    }
 }
 
 fn annotation_polyline(
@@ -1031,35 +1037,22 @@ fn annotation_polyline(
     closed: bool,
     map: impl Fn(DocPoint) -> Point<gpui_kit::Pixels>,
     width: f32,
-    device_scale: f32,
-) -> Result<gpui_kit::Path<gpui_kit::Pixels>> {
-    let mut combined: Option<gpui_kit::Path<gpui_kit::Pixels>> = None;
-    // GPUI's tessellator indexes with u16. Round joins on a permitted 20,000-point
-    // pen stroke can exceed that limit. Overlap chunk endpoints and merge their
-    // triangles into one painted path so opacity is applied only once.
-    let stride = if closed { points.len().max(1) } else { 128 };
-    for start in (0..points.len()).step_by(stride) {
-        let chunk = &points[start..(start + stride + 1).min(points.len())];
-        if chunk.len() < 2 {
-            break;
-        }
-        let mut path = annotation_stroke(width, device_scale);
-        path.move_to(map(chunk[0]));
-        for p in &chunk[1..] {
-            path.line_to(map(*p));
-        }
-        if closed {
-            path.close();
-        }
-        let path = path.build()?;
-        if let Some(combined) = &mut combined {
-            combined.bounds = combined.bounds.union(&path.bounds);
-            combined.vertices.extend(path.vertices);
-        } else {
-            combined = Some(path);
-        }
+) -> Result<gpui_kit::Path> {
+    // One builder and one painted path for the whole stroke, so opacity is
+    // applied once. GPUI bins the curves into tiles itself, which removes the
+    // 16-bit mesh index limit that used to force the stroke to be split.
+    let mut path = annotation_stroke(width);
+    let Some(first) = points.first() else {
+        return path.build();
+    };
+    path.move_to(map(*first));
+    for point in &points[1..] {
+        path.line_to(map(*point));
     }
-    Ok(combined.unwrap_or_else(|| gpui_kit::Path::new(Point::default())))
+    if closed {
+        path.close();
+    }
+    path.build()
 }
 
 /// Maps a pointer position on one page surface back to unrotated PDF user space,
@@ -1128,13 +1121,7 @@ fn paint_annotation(
         a: a.opacity,
     };
     let stroke = |points: Vec<DocPoint>, closed: bool, window: &mut Window| {
-        if let Ok(path) = annotation_polyline(
-            &points,
-            closed,
-            map,
-            (a.width * sx).max(0.5),
-            window.scale_factor(),
-        ) {
+        if let Ok(path) = annotation_polyline(&points, closed, map, (a.width * sx).max(0.5)) {
             window.paint_path(path, color);
         }
     };
@@ -1142,7 +1129,7 @@ fn paint_annotation(
         let Some(first) = segments.first() else {
             return;
         };
-        let mut path = annotation_stroke((a.width * sx).max(0.5), window.scale_factor());
+        let mut path = annotation_stroke((a.width * sx).max(0.5));
         path.move_to(map(first.start));
         for segment in segments {
             path.cubic_bezier_to(
