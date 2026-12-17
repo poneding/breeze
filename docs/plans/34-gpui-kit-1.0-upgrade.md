@@ -143,7 +143,8 @@ MuPDF's HTML pagination for the EPUB fixtures runs at roughly 1.6 s per
 paragraph on this machine, against milliseconds for PDF pages, which is far
 above what the engine should need and is independent of the UI upgrade. The
 sibling EPUB regression that only crossed one page now passes, because it no
-longer pays for a discarded placeholder layout.
+longer pays for a discarded placeholder layout. Work package 35 later resolved
+this failure.
 
 The built binary was launched with an isolated `BREEZE_DATA_DIR` under
 `target/smoke/`: it opened a responding `Breeze · local reading workspace`
@@ -173,3 +174,7 @@ long EPUB chapter take a minute on Windows, and it is what keeps
 in preference order — are an upstream fix or pin for the Windows system-font
 lookup, caching the font match per family/style for the life of the document,
 or a bounded per-chapter layout that reports progress. None is attempted here.
+
+[Work package 35](35-epub-layout-font-lookup.md) later pinned the cost to 43
+repeated `serif` lookups per chapter through that scanning loader, replaced it
+with `breeze_reflow::fonts`, and turned the failing test green.

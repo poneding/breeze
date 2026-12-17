@@ -1,3 +1,56 @@
+# December 16 EPUB layout font lookups
+
+Opening a long EPUB chapter on Windows spent about a minute before its first
+page, and `ui_tests::epub_wheel_turns_pages_without_a_render_per_event` never
+produced a frame within its 90-second wait. The cause was not pagination or
+the UI upgrade: MuPDF's HTML/EPUB story layout asks the system font loader for
+the CSS default family `serif` once per styled block and once per stabilisation
+pass, and MuPDF's own `system-fonts` loader resolved every request by a
+PostScript-name scan of the whole installed font collection through `font-kit`,
+about 1.2 s per request. A 40-paragraph chapter made 43 such requests and cost
+53.4 s, of which 52.0 s was that scan. PDF non-embedded font lookups paid the
+same cost; the `breeze-pdf` `page_requests` suite took 87.8 s.
+
+`breeze_reflow::fonts` now registers a family-first `mupdf::FontLoader` for the
+process. It maps the CSS generic families to `font-kit`'s platform generics,
+resolves real family names directly, strips PDF subset and `MT`/`PS`/`IdentityH`
+forms for its candidates, builds a PostScript index lazily at most once for
+names that look like PostScript names, and caches resolved face bytes and
+misses. `mupdf`'s `system-fonts` feature is no longer enabled, so no request can
+fall back to the scanning loader; `breeze-reflow` depends on `font-kit` 0.14.3
+directly and the bundled CJK providers are unchanged. The app installs the
+loader at startup and `epub::Book::open` ensures it for tests and other callers.
+Details and measurements are in [work package 35](35-epub-layout-font-lookup.md).
+
+Measured on the same Windows machine, debug build with dependencies at
+`opt-level = 2`:
+
+| Work | Before | After |
+| --- | --- | --- |
+| 40-paragraph chapter, `Book::render` | 53.4 s | 113 ms |
+| `epub_reading` suite | 1394.99 s | 0.83 s |
+| `breeze-app` suite | 700.21 s, 1 failed | 61.41 s, 0 failed |
+| `breeze-pdf` `page_requests` | 87.82 s | 1.78 s |
+
+This resolves the recorded failure `epub_wheel_turns_pages_without_a_render_per_event`
+and the October 17 two-page EPUB hang: `ui_tests::epub_two_page_reading_fills_the_content_area`,
+ignored on Windows since then, passes in 0.54 s and its `ignore` attribute is
+removed. The Windows CJK page budget, previously left open because a hosted
+runner needed 4.0–5.3 s, is restored at 2 s; the page costs about 50 ms here.
+A new regression test requires a 40-paragraph chapter to render within 20 s.
+
+Verification on Windows 11, Rust 1.100.1: formatting, workspace `cargo check
+--all-targets --locked` and Clippy with warnings denied pass. `cargo test
+--workspace --locked --no-fail-fast -- --test-threads=1` reports every suite
+passing: 298 application tests (2 ignored), 20 core, 40 unit + 1 + 1 + 8 + 5
+PDF tests (4 ignored), 30 unit + 10 + 16 + 9 + 14 reflow tests (2 ignored), 7
+storage unit and 5 markdown save tests, with the previously ignored two-page
+reading test now running. The built binary
+starts with an isolated `BREEZE_DATA_DIR` and writes no startup error. macOS
+and Linux native runs remain unverified; the loader uses `font-kit`'s
+DirectWrite, CoreText and Fontconfig sources, the same ones the removed MuPDF
+loader used.
+
 # December 16 GPUI Kit 1.0 upgrade
 
 The workspace moves from GPUI Kit 0.10.0 to 1.0.0 — the release that stabilizes

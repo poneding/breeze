@@ -1268,6 +1268,10 @@ fn run() -> Result<()> {
             instance::Launch::Forwarded => return Ok(()),
             instance::Launch::Primary(instance, incoming) => (instance, incoming),
         };
+    // MuPDF's font callbacks are process-wide and read when a document is
+    // opened, so route them through Breeze's cached family-first loader before
+    // the PDF worker or any EPUB can trigger a lookup.
+    breeze_reflow::fonts::install();
     let worker = PdfWorker::new()?;
     let requests = open_events::OpenRequests::new();
     let requested = requests.clone();

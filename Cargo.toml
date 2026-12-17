@@ -28,7 +28,6 @@ gpui-kit = "=1.0.0"
 lopdf = { version = "=0.48.0", default-features = false }
 mupdf = { version = "=0.8.0", default-features = false, features = [
     "base14-fonts",
-    "system-fonts",
     # `mupdf-sys` compiles no CJK font, and the safe crate's system loader
     # implements the CJK hook on Windows only. Without a bundled CJK font every
     # Han character looks up a font that does not exist: the glyph is not drawn
@@ -36,6 +35,12 @@ mupdf = { version = "=0.8.0", default-features = false, features = [
     # MuPDF's runtime font hooks for CJK and symbol coverage.
     "bundled-fonts-droid",
     "bundled-fonts-noto",
+    # `system-fonts` is deliberately not enabled: that loader searches the
+    # installed fonts by PostScript name through `font-kit`, which walks every
+    # family and parses every face — about a second here for a miss — and
+    # MuPDF's HTML/EPUB layout repeats the lookup per styled block and per
+    # stabilisation pass. `breeze_reflow::fonts` registers a family-first,
+    # cached system font loader for both MuPDF users instead.
 ] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 futures = "0.3"

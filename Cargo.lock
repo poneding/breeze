@@ -983,6 +983,7 @@ dependencies = [
  "base64 0.23.1",
  "breeze-core",
  "docx-rs",
+ "font-kit",
  "futures",
  "image",
  "markdown",
@@ -4824,7 +4825,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "185fb74927a40c569b7152c01c73f4c0206059b8b3d37c7eb007cc3f63453b64"
 dependencies = [
  "bitflags 2.13.2",
- "font-kit",
  "mupdf-fonts-droid",
  "mupdf-fonts-noto",
  "mupdf-sys",

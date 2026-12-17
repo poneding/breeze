@@ -5,14 +5,25 @@ use breeze_reflow::epub::{Book, Request};
 /// Per-page time budget for one page of Chinese prose, where it has been measured.
 ///
 /// The bound guards the regression that failed a font lookup per character and
-/// cost over a second per page. A hosted Windows runner needs 4.0–5.3 s for the
-/// same fixture and varies by a third between runs, so no bound there separates a
-/// regression from the runner's noise; the ink-coverage and opacity assertions
-/// still run. `docs/plans/STATUS.md` records the measurement.
+/// cost over a second per page. The Windows bound was previously left open: a
+/// hosted runner needed 4.0–5.3 s for the same fixture because MuPDF's own
+/// system font loader scanned the installed fonts again for every styled block.
+/// `breeze_reflow::fonts` replaced that scan with a cached family-first lookup,
+/// so the page now costs about 50 ms here and a 2 s bound still leaves ample
+/// room for a slow runner. `docs/plans/STATUS.md` records the measurements.
 #[cfg(not(windows))]
 const CJK_PAGE_BUDGET_MS: Option<u128> = Some(500);
 #[cfg(windows)]
-const CJK_PAGE_BUDGET_MS: Option<u128> = None;
+const CJK_PAGE_BUDGET_MS: Option<u128> = Some(2000);
+
+/// Time budget for laying out a whole chapter of plain paragraphs.
+///
+/// Before `breeze_reflow::fonts` the default `serif` request went through MuPDF's
+/// system loader per paragraph and per stabilisation pass, about a second per
+/// lookup: a 40-paragraph chapter took 53 s to render and a 60-paragraph one
+/// exceeded the 90 s the UI test waits. The bound is far above the sub-second
+/// cost of a working lookup and far below the scanning one.
+const CHAPTER_LAYOUT_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Whether the page text carries `phrase`.
 ///
@@ -385,4 +396,35 @@ fn rendered_pages_expose_selectable_text_geometry() {
     let selected = text.text(line.glyphs.clone());
     assert!(selected.contains("Chapter"), "{selected:?}");
     assert!(!text.rects(line.glyphs.clone()).is_empty());
+}
+
+/// A chapter long enough to exercise many styled blocks must not pay a system
+/// font scan per block and per layout pass.
+#[test]
+fn a_long_chapter_lays_out_without_rescanning_system_fonts() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("chapter.epub");
+    std::fs::write(&path, common::publication(1, 40)).unwrap();
+    let mut book = Book::open(&path).unwrap();
+    let started = std::time::Instant::now();
+    let frame = book
+        .render(&Request {
+            path: path.clone(),
+            location: EpubLocation::default(),
+            width: 792.,
+            height: 600.,
+            scale: 1.,
+            font_size: 15.,
+            turn: 0,
+            scroll: 0.,
+            find: None,
+            spread: false,
+        })
+        .unwrap();
+    let elapsed = started.elapsed();
+    assert!(frame.chapter_pages > 1, "the chapter needs several pages");
+    assert!(
+        elapsed < CHAPTER_LAYOUT_BUDGET,
+        "a 40-paragraph chapter took {elapsed:?}; a system font scan per block is back"
+    );
 }

@@ -21,6 +21,8 @@ docx-rs = { version = "=0.4.22", default-features = false }
 image = { workspace = true, features = ["jpeg", "webp"] }
 base64 = "=0.23.1"
 mupdf = { workspace = true, features = ["html", "epub"] }
+# System font lookup for the MuPDF font loader registered in `fonts`.
+font-kit = "=0.14.3"
 sha2.workspace = true
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 

@@ -355,6 +355,7 @@ fn package(bytes: Arc<[u8]>) -> Result<Metadata> {
 
 impl Book {
     pub fn open(path: &Path) -> Result<Self> {
+        crate::fonts::install();
         let bytes: Arc<[u8]> = read_bounded(path, MAX_ARCHIVE_BYTES)?.into();
         let metadata = Arc::new(package(bytes.clone())?);
         let publication = rbook::Epub::read(Cursor::new(bytes.clone()))?;

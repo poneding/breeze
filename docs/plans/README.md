@@ -4,7 +4,9 @@ Implementation was authorized on September 29, 2026, after acceptance of the com
 
 The November 13, 2026 reader menu and Markdown/PDF conversion request is tracked
 in [work package 33](33-document-export.md). The December 16, 2026 dependency
-upgrade to GPUI Kit 1.0.0 is tracked in [work package 34](34-gpui-kit-1.0-upgrade.md).
+upgrade to GPUI Kit 1.0.0 is tracked in [work package 34](34-gpui-kit-1.0-upgrade.md),
+and the EPUB layout font lookup fix that followed it in
+[work package 35](35-epub-layout-font-lookup.md).
 
 ## Delivery order
 

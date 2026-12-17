@@ -106,6 +106,14 @@ locations/preferences across format switches.
   and costs about a millisecond, and a page of Chinese prose renders as a scatter
   of its Latin words and digits. Any release build must keep those providers
   enabled, and any new platform must be checked for the same gap.
+- MuPDF's own `system-fonts` loader is not compiled in. It resolves a request by
+  PostScript name through `font-kit`, which walks every installed family and
+  parses every face, and MuPDF's HTML/EPUB layout repeats the lookup per styled
+  block and per stabilisation pass. `breeze_reflow::fonts` registers a
+  family-first loader instead: CSS generic families map to the platform's
+  generics, real family names are matched directly, a PostScript index is built
+  at most once, and resolved face bytes are cached. The app installs it at
+  startup before any PDF work, and EPUB opens ensure it for other callers.
 - A Markdown image target is a URI: resolve percent-encoded names and drop a
   query or fragment before opening the file. A reference that still cannot be
   opened is a property of that one image — record it, show nothing in its place,
