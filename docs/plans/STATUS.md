@@ -1,3 +1,32 @@
+# December 17 application icon sizing on Windows and macOS
+
+Windows rendered Breeze's taskbar icon from an ICO whose frames inherited the
+macOS app-icon grid margin: the 824-of-1024 px tile left only about 26 px of
+visible artwork in a 32 px frame and about 19 px in Windows 11's 24 px taskbar
+target, so it read one size smaller than neighbouring apps. macOS likewise sat at
+80.5 percent of the canvas, smaller than the roughly 90 percent third-party Dock
+icons commonly fill. The master SVG now draws the tile edge to edge and
+`scripts/brand-icons.sh` widens the viewBox only for macOS: macOS rasters keep
+900 of 1024 px (about 88 percent); Windows and Linux rasters are full-bleed.
+
+`breeze.ico` now carries 15 frames — 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72,
+80, 96, 128 and 256 px — covering Windows 11's titlebar/tray and taskbar/Start
+sizes at every scale factor. The 256 px frame is PNG compressed and the others
+are 32 bpp BGRA, all drawn full-bleed. `breeze-icon.png` and the ICNS entries use
+the 900 px macOS canvas; `breeze-icon-256.png` uses the full-bleed canvas for
+Linux and X11.
+
+Validation on Windows 11, Rust 1.100.1: formatting, `cargo test --workspace
+--locked` (300 app tests passed with 2 ignored; all other suites passed),
+`cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo build
+--locked -p breeze-app` pass. The rebuilt executable's embedded icon resource
+measures 32×32 within a 32×32 extraction, where the previous 824 px grid left
+26×26. The app starts with an isolated `BREEZE_DATA_DIR`. The desktop capture on
+this host has no visible Windows taskbar, and macOS native Dock/Finder inspection
+was unavailable, so native visual acceptance of both icon surfaces remains open.
+The QuickLook/iconutil path in `scripts/brand-icons.sh` was syntax-checked but not
+executed on this Windows host.
+
 # December 16 EPUB layout font lookups
 
 Opening a long EPUB chapter on Windows spent about a minute before its first

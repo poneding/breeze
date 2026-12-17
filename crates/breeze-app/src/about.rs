@@ -226,11 +226,11 @@ mod tests {
         );
     }
 
-    /// The Dock and a Windows taskbar draw the icon at the raster's own size, so a
-    /// generous margin makes the application look smaller than the system icons
-    /// beside it. macOS frames app icons on a 1024 px grid whose artwork covers
-    /// 824 px, and the bundled raster has to stay on that grid instead of drifting
-    /// back to a smaller tile.
+    /// The Dock draws the macOS raster at its own size, so a generous margin makes
+    /// the application look smaller than the apps beside it. Apple's grid keeps
+    /// 824 of 1024 px for the tile, but many Dock neighbours fill about 90
+    /// percent, so the bundled macOS raster keeps 900 of 1024 px instead of
+    /// drifting back to the smaller tile.
     #[test]
     fn bundled_logo_fills_the_standard_icon_grid() {
         let logo = brand_logo().expect("bundled brand logo decodes");
@@ -251,7 +251,7 @@ mod tests {
             }
         }
 
-        let expected = 824. / 1024. * span as f32;
+        let expected = 900. / 1024. * span as f32;
         let (width, height) = ((max_x - min_x + 1) as f32, (max_y - min_y + 1) as f32);
         assert!(
             (width - expected).abs() <= 1.5 && (height - expected).abs() <= 1.5,
@@ -272,15 +272,125 @@ mod tests {
     fn window_icon_decodes_the_packaged_raster_unpremultiplied() {
         let icon = window_icon().expect("bundled window icon decodes");
         assert_eq!(icon.dimensions(), (256, 256));
-        // The canvas corner outside the rounded tile stays transparent, and the
-        // tile in the middle keeps its authored charcoal without a white fringe.
+        // The canvas corner outside the rounded tile stays transparent, the tile
+        // reaches the edge to fill the target size, and the middle keeps its
+        // authored charcoal without a white fringe.
         assert_eq!(
             icon.get_pixel(0, 0).0[3],
             0,
             "canvas corner stays transparent"
         );
+        assert_eq!(
+            icon.get_pixel(128, 0).0[3],
+            255,
+            "the tile fills the canvas edge to edge"
+        );
         assert_eq!(icon.get_pixel(128, 128).0[3], 255, "the tile is opaque");
-        assert_eq!(icon.get_pixel(20, 20).0[3], 0, "the margin stays clear");
+        assert_eq!(
+            icon.get_pixel(4, 4).0[3],
+            0,
+            "the rounded corner stays clear"
+        );
+    }
+
+    /// Windows renders taskbar and shell icons at the requested target size with
+    /// no extra padding, and selects the exact frame when the ICO carries it.
+    /// The container therefore has to keep every size from the titlebar and tray
+    /// through the taskbar and Start, with the 256 px frame filling its canvas.
+    #[test]
+    fn windows_icon_contains_every_shell_and_taskbar_size() {
+        let bytes = include_bytes!("../../../assets/brand/breeze.ico");
+        assert_eq!(&bytes[..4], &[0, 0, 1, 0], "ICO header");
+        let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+        let mut sizes = Vec::new();
+        let mut frame_256 = None;
+        for index in 0..count {
+            let entry = &bytes[6 + index * 16..6 + (index + 1) * 16];
+            let width = if entry[0] == 0 {
+                256u16
+            } else {
+                u16::from(entry[0])
+            };
+            let height = if entry[1] == 0 {
+                256u16
+            } else {
+                u16::from(entry[1])
+            };
+            assert_eq!(width, height, "ICO frames stay square");
+            assert_eq!(u16::from_le_bytes([entry[4], entry[5]]), 1);
+            assert_eq!(u16::from_le_bytes([entry[6], entry[7]]), 32);
+            let length = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
+            let offset = u32::from_le_bytes(entry[12..16].try_into().unwrap()) as usize;
+            let end = offset + length;
+            assert!(end <= bytes.len(), "ICO frame lies inside the file");
+            if width == 256 {
+                frame_256 = Some(&bytes[offset..end]);
+            }
+            sizes.push(width);
+        }
+        assert_eq!(
+            sizes,
+            [256, 128, 96, 80, 72, 64, 60, 48, 40, 36, 32, 30, 24, 20, 16]
+        );
+        let frame = image::load_from_memory(frame_256.expect("256 px frame"))
+            .expect("256 px frame decodes")
+            .to_rgba8();
+        assert_eq!(frame.dimensions(), (256, 256));
+        assert_eq!(
+            frame.get_pixel(128, 0).0[3],
+            255,
+            "256 px taskbar frame fills its canvas"
+        );
+        assert_eq!(frame.get_pixel(0, 0).0[3], 0, "corner stays transparent");
+    }
+
+    /// The macOS bundle carries the ICNS container rather than the PNG used by
+    /// the About page. Every iconset slot has to be present at its declared size,
+    /// whether iconutil encoded it as PNG or as a legacy ARGB frame.
+    #[test]
+    fn macos_icon_contains_every_iconset_representation() {
+        let bytes: &[u8] = &include_bytes!("../../../assets/brand/Breeze.icns")[..];
+        assert_eq!(&bytes[..4], b"icns");
+        assert_eq!(
+            u32::from_be_bytes(bytes[4..8].try_into().unwrap()) as usize,
+            bytes.len()
+        );
+        let mut sizes = Vec::new();
+        let mut offset = 8;
+        while offset + 8 <= bytes.len() {
+            let kind: [u8; 4] = bytes[offset..offset + 4].try_into().unwrap();
+            let length =
+                u32::from_be_bytes(bytes[offset + 4..offset + 8].try_into().unwrap()) as usize;
+            assert!(length >= 8 && offset + length <= bytes.len());
+            let body = &bytes[offset + 8..offset + length];
+            let size = match &kind {
+                b"icp4" | b"ic04" => Some(16),
+                b"ic11" | b"icp5" | b"ic05" => Some(32),
+                b"ic12" | b"icp6" => Some(64),
+                b"ic07" => Some(128),
+                b"ic13" | b"ic08" => Some(256),
+                b"ic14" | b"ic09" => Some(512),
+                b"ic10" => Some(1024),
+                _ => None,
+            };
+            if let Some(size) = size {
+                if body.starts_with(b"\x89PNG\r\n\x1a\n") {
+                    let image = image::load_from_memory(body).expect("ICNS PNG frame decodes");
+                    assert_eq!((image.width(), image.height()), (size, size));
+                } else {
+                    assert!(
+                        matches!(&kind, b"ic04" | b"ic05") && body.starts_with(b"ARGB"),
+                        "unexpected ICNS frame encoding: {kind:?}"
+                    );
+                }
+                sizes.push(size);
+            }
+            offset += length;
+        }
+        assert_eq!(offset, bytes.len());
+        sizes.sort_unstable();
+        sizes.dedup();
+        assert_eq!(sizes, [16, 32, 64, 128, 256, 512, 1024]);
     }
 
     /// A renderer that approximates the tile's rounded corners with straight
@@ -298,14 +408,14 @@ mod tests {
 
         let coverage = |x: u32, y: u32| f32::from(master.get_pixel(x, y).0[3]);
 
-        // The tile spans 824 px from (100, 100). These rows walk its top-left
-        // corner arc from just below the top edge to the left edge; the first few
-        // rows are skipped, because there the arc runs nearly parallel to the top
-        // edge and even a true curve's slope changes quickly.
+        // The macOS raster spans 900 px from (62, 62). These rows walk its
+        // top-left corner arc from just below the top edge to the left edge; the
+        // first few rows are skipped, because there the arc runs nearly parallel
+        // to the top edge and even a true curve's slope changes quickly.
         let mut crossings = Vec::new();
-        for y in 108..340 {
-            let mut previous = coverage(100, y);
-            for x in 101..360 {
+        for y in 70..330 {
+            let mut previous = coverage(62, y);
+            for x in 63..360 {
                 let current = coverage(x, y);
                 if previous < 128. && current >= 128. {
                     crossings.push((x - 1) as f32 + (128. - previous) / (current - previous));

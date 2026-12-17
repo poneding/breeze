@@ -85,7 +85,10 @@ which GPUI loads for its window class and Explorer reads for the file or shortcu
 the macOS bundle declares `Breeze.icns`; and the Linux packages install `breeze.png`
 while the window carries `app_id=breeze` and `StartupWMClass=breeze`, so Wayland and
 X11 can group it with the launcher and resolve that icon. The 256 px Linux raster is
-also the X11 `_NET_WM_ICON`, because X11 has no desktop-entry lookup.
+also the X11 `_NET_WM_ICON`, because X11 has no desktop-entry lookup. The macOS
+rasters keep the tile at 900 of 1024 px so the Dock matches neighbouring app
+icons; the Windows ICO and Linux raster fill their canvas because those platforms
+render target-size icons without tile padding.
 
 Shortcuts lists the registered bindings through `Kbd::binding_for_action` and
 `Kbd::global_binding_for_action`, so the page cannot invent or drift from a real
